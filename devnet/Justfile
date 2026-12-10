@@ -1,0 +1,52 @@
+# Devnet component (Yaci DevKit) — local devnet + integration smoke test
+# Part of vest-a11y
+#
+# This component lives at devnet/, so the project root is one level up (../).
+#
+# Yaci DevKit is a dev/test kit, not deployable infrastructure: it runs a
+# private Cardano devnet (a local node + the Yaci Store indexer, which serves a
+# Blockfrost-compatible API at http://localhost:8080/api/v1/). Two entry points:
+#
+#   just test   SELF-CONTAINED: starts a throwaway devnet, runs the integration
+#               test against it, then tears it down — all in one command, no
+#               `just dev` needed first. If yaci-devkit isn't installed it skips
+#               and passes, so CI without it stays green.
+#   just dev    start a PERSISTENT devnet (for iterating with off-chain
+#               create/redeem) and write its connection details into ../.env
+#               (INDEXER_URL / INDEXER_PORT / YACI_ADMIN_URL). Off-chain
+#               components read those and connect automatically.
+
+build:
+    @echo "Nothing to build — Yaci DevKit is a runtime devnet."
+    @echo "Run 'just test' for an integration test or 'just dev' for a persistent devnet."
+
+# Spin up an ephemeral devnet, run the integration test, tear it down (always).
+# The lifecycle lives in a script so teardown is guaranteed even on failure;
+# the assertions live in integration.test.mjs (standalone, Node built-in fetch,
+# reads ../blueprint/plutus.json if present).
+test:
+    @sh scripts/devnet-test.sh
+
+# Start a PERSISTENT local devnet and publish its connection details to ../.env
+# so off-chain consumers can find it (use this when iterating on transactions,
+# not for `just test`). Long-running: Ctrl-C to stop.
+#
+# Uses the npm-distributed CLI (`npm install -g @bloxbean/yaci-devkit`). If you
+# use the Docker distribution instead, replace the last line with the devkit
+# directory's `./bin/devkit.sh start`. See ./README.md.
+dev:
+    node scripts/set-env.mjs
+    @echo "Starting Yaci DevKit devnet (Ctrl-C to stop) ..."
+    yaci-devkit up --enable-yaci-store
+
+# A devnet leaves nothing to build. `clean` stops a devnet if one is still
+# running and clears the connection details it published to ../.env. The npm
+# CLI has no `down` command: stop yaci-cli first (via the PID file the
+# `yaci-devkit` wrapper writes, only if that PID is still yaci-cli) so it
+# can't restart the node, then its components, which run from ~/.yaci-cli.
+# A no-op when nothing is running.
+clean:
+    @pid_file="$HOME/.yaci-cli/yaci-cli.pid"; if [ -f "$pid_file" ]; then pid="$(cat "$pid_file")"; if ps -p "$pid" -o comm= 2>/dev/null | grep -q yaci-cli; then kill "$pid"; fi; rm -f "$pid_file"; fi
+    @pkill -f "$HOME/.yaci-cli/" 2>/dev/null || true
+    @node scripts/set-env.mjs --clear
+    @echo "Cleared the devnet connection details from ../.env."
