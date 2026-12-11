@@ -35,7 +35,24 @@ jobs:
         run: just build
 
       - name: Test everything, including the devnet integration test
-        run: just test
+        run: |
+          set -o pipefail
+          just test 2>&1 | tee /tmp/just-test.log
         env:
           # A green run must prove the devnet actually started, never a skip.
           CARDANO_INIT_REQUIRE_DEVNET: "1"
+
+      # Without this, a red run only says "exit code 1": the job log needs
+      # authentication, but check annotations are public. Surface the tail of
+      # the failing output and of any devnet log as annotations.
+      - name: Report failure details
+        if: failure()
+        run: |
+          for f in /tmp/just-test.log devnet/.yaci-devnet.log; do
+            [ -f "$f" ] || continue
+            echo "::error ::--- tail of $f ---"
+            tail -n 50 "$f" | while IFS= read -r line; do
+              line="${line//$'\r'/}"
+              echo "::error ::$line"
+            done
+          done

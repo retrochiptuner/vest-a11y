@@ -33,6 +33,14 @@ build-frontend:
     @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'
     @just -f frontend/Justfile build
 
+# Serve the dApp locally against the configured deployment. This is the
+# documented single command for reviewers: it installs dependencies on first
+# run and prints the URL (http://127.0.0.1:5173). It is a per-component dev
+# mode exposed as a convenience alias, not part of the build/test aggregates.
+frontend:
+    @echo '{{BOLD + CYAN}}▶ frontend · serving · Vite{{NORMAL}}'
+    @just -f frontend/Justfile dev
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

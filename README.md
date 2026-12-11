@@ -148,13 +148,16 @@ on-chain. The frontend shows the live state and disables those actions.
 One command:
 
 ```bash
-just -f frontend/Justfile dev
+just frontend
 ```
 
 It installs dependencies on first run and serves the app at
-<http://127.0.0.1:5173>. The page reads `frontend/public/deployment.json` and
-the provider key from `frontend/.env.local` (copy `frontend/.env.example`); no
-key is required thanks to Koios's public tier.
+<http://127.0.0.1:5173> (the equivalent per-component form is
+`just -f frontend/Justfile dev`). The page reads
+`frontend/public/deployment.json` and the provider key from
+`frontend/.env.local` (copy `frontend/.env.example`); no key is required thanks
+to Koios's public tier, and a `VITE_BLOCKFROST_API_KEY` takes priority when you
+want to use your own Preprod provider.
 
 The interface is built screen-reader first:
 
