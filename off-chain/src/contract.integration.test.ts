@@ -1,19 +1,24 @@
 import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
-import { MeshWallet, YaciProvider } from "@meshsdk/core";
+import {
+  type Asset,
+  type BuiltTx,
+  MeshWallet,
+  resolvePaymentKeyHash,
+  YaciProvider,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
+import { VaultContract, hasBundledBlueprint } from "./contract.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
-import type { BuiltTx } from "@meshsdk/core";
+import { chainTime, launchSettings, ProtocolSettings } from "./settings.js";
 
-import { launchSettings, ProtocolSettings } from "./settings.js";
-
-// End-to-end integration test against a real local devnet (Yaci DevKit):
-// launch a Settings instance, lock a gift card, pause the protocol (redeeming
-// is then rejected), unpause it, and redeem. It is gated so it runs ONLY when a
-// devnet is available and the on-chain blueprint has been built:
+// End-to-end integration test against a real local devnet (Yaci DevKit): the
+// whole vault lifecycle, including the Settings pause gate.
+//
+// It runs ONLY when a devnet is available and the on-chain blueprint has been
+// built:
 //
 //   • INDEXER_URL — written to ../.env by `just -f devnet/Justfile dev`, or
 //     exported by the devnet component's ephemeral `just test`.
@@ -32,12 +37,11 @@ const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim()
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
 
 // When set (by the end-to-end CI smoke test), a skip is a failure — but only
-// once a devnet is actually live (INDEXER_URL set). See the plain MeshJS
-// template's integration test for the reasoning.
+// once a devnet is actually live (INDEXER_URL set).
 const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("GiftCard + Settings on a Yaci devnet", () => {
+  describe("Vault + Settings on a Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
         "Devnet is live but no bundled blueprint — build the on-chain component first.",
@@ -71,43 +75,57 @@ async function poll<T>(
   throw new Error("timed out waiting for the devnet to reach the expected state");
 }
 
-(canRun ? describe : describe.skip)("GiftCard + Settings on a Yaci devnet", () => {
-  it("redeems only while the protocol is not paused", async () => {
+function lovelaceOf(amount: Asset[]): bigint {
+  return BigInt(amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+}
+
+async function balance(provider: YaciProvider, address: string): Promise<bigint> {
+  const utxos = await provider.fetchAddressUTxOs(address);
+  return utxos.reduce((total, u) => total + lovelaceOf(u.output.amount), 0n);
+}
+
+/** A fresh throwaway wallet funded from the devnet faucet. */
+async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<MeshWallet> {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  const address = await wallet.getChangeAddress();
+  for (const ada of topUps) await provider.addressTopup(address, ada);
+  await poll(
+    () => provider.fetchAddressUTxOs(address),
+    (utxos) => utxos.length >= topUps.length,
+  );
+  return wallet;
+}
+
+(canRun ? describe : describe.skip)("Vault + Settings on a Yaci devnet", () => {
+  it("pays heirs only after the grace period, and pauses claims", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
-    // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
-    // it. (brew() returns the mnemonic words; tolerate string or string[].)
-    const brewed = MeshWallet.brew();
-    const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
-    const wallet = new MeshWallet({
-      networkId: 0,
-      fetcher: provider,
-      submitter: provider,
-      key: { type: "mnemonic", words },
-    });
-    await wallet.init();
-    const address = await wallet.getChangeAddress();
-
-    // Fund from the faucet: a small UTxO usable as collateral + large ones to
-    // spend. NOTE: Yaci's topup amount is in ADA, not lovelace.
-    await provider.addressTopup(address, "10"); // collateral
-    await provider.addressTopup(address, "10000");
-    await provider.addressTopup(address, "10000");
-    await poll(
-      () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 3,
-    );
+    // NOTE: Yaci's topup amount is in ADA, not lovelace. A separate small UTxO
+    // is kept for collateral, as the builder wants one that holds only ADA.
+    const owner = await fundedWallet(provider, ["10", "5000", "5000"]);
+    const heir = await fundedWallet(provider, ["10", "1000"]);
+    const ownerAddress = await owner.getChangeAddress();
+    const heirAddress = await heir.getChangeAddress();
+    const heirKey = resolvePaymentKeyHash(heirAddress);
 
     const network = await resolveNetwork(
       {
         network: "preview",
         networkId: 0,
         provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: words,
+        mnemonic: [],
       },
       provider,
     );
-    const settingsInput = { provider, wallet, network };
+    const settingsInput = { provider, wallet: owner, network };
 
     // Launch the Settings instance, unpaused.
     const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
@@ -115,12 +133,19 @@ async function poll<T>(
     const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
 
-    const contract = new GiftCardContract({
+    const ownerContract = new VaultContract({
       provider,
       network,
-      wallet,
+      wallet: owner,
       settings: settings.ref,
     });
+    const heirContract = new VaultContract({
+      provider,
+      network,
+      wallet: heir,
+      settings: settings.ref,
+    });
+    expect(heirContract.address).toBe(ownerContract.address);
 
     const setPaused = async (paused: boolean) => {
       const proposal = await settings.proposePaused(paused);
@@ -130,26 +155,92 @@ async function poll<T>(
       expect(await settings.read()).toEqual({ paused, pending: null });
     };
 
-    // Create: mint a unique token and lock 5 ADA at the redeem script address.
-    const create = await contract.createGiftCard("IntegrationGift", {
+    // --- Create: 12 ADA, 6 for the heir ------------------------------------
+    const createdAt = await chainTime(provider);
+    const create = await ownerContract.createVault({
+      heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 6_000_000n }],
+      deadline: createdAt + 15_000,
+      grace: 5_000,
+      release: 8_000,
+      maxHeartbeat: 120_000,
+      lovelace: 12_000_000n,
+    });
+    await waitForTx(provider, await signAndSubmit(create));
+    let ref = create.txHash;
+    let utxo = await ownerContract.getVaultUtxo(ref);
+    expect(utxo, "the create tx should produce a vault UTxO").toBeDefined();
+    expect(await ownerContract.readVault(utxo!)).toMatchObject({
+      deadline: createdAt + 15_000,
+      grace: 5_000,
+      release: 8_000,
+      withdrawn: [0n],
+    });
+    expect(await balance(provider, ownerContract.address)).toBe(12_000_000n);
+
+    // --- Owner keeps it alive ----------------------------------------------
+    const checkIn = await ownerContract.checkIn(utxo!, createdAt + 20_000);
+    await waitForTx(provider, await signAndSubmit(checkIn));
+    ref = checkIn.txHash;
+    utxo = await ownerContract.getVaultUtxo(ref);
+    expect((await ownerContract.readVault(utxo!))?.deadline).toBe(createdAt + 20_000);
+
+    const topUp = await ownerContract.topUp(utxo!, 2_000_000n);
+    await waitForTx(provider, await signAndSubmit(topUp));
+    ref = topUp.txHash;
+    utxo = await ownerContract.getVaultUtxo(ref);
+    expect(await balance(provider, ownerContract.address)).toBe(14_000_000n);
+
+    // Surplus is what remains above the heir's 6 ADA.
+    const withdraw = await ownerContract.ownerWithdraw(utxo!, 1_000_000n);
+    await waitForTx(provider, await signAndSubmit(withdraw));
+    ref = withdraw.txHash;
+    utxo = await ownerContract.getVaultUtxo(ref);
+    expect(await balance(provider, ownerContract.address)).toBe(13_000_000n);
+    // The heir's entitlement is untouchable, even offline.
+    await expect(ownerContract.ownerWithdraw(utxo!, 8_000_000n)).rejects.toThrow(
+      /surplus/,
+    );
+
+    // --- Paused: claims and surplus withdrawals are refused ----------------
+    await setPaused(true);
+    await expect(ownerContract.ownerWithdraw(utxo!, 1_000_000n)).rejects.toThrow();
+    await setPaused(false);
+
+    // --- The heir's right only starts after deadline + grace --------------
+    const datum = (await ownerContract.readVault(utxo!))!;
+    const start = datum.deadline + datum.grace;
+    await expect(heirContract.claim(utxo!, 0, heirAddress)).rejects.toThrow(
+      /Vesting starts/,
+    );
+
+    await waitUntil(provider, start + datum.release + 2_000);
+    const heirBefore = await balance(provider, heirAddress);
+    const claim = await heirContract.claim(utxo!, 0, heirAddress);
+    await waitForTx(provider, await signAndSubmit(claim));
+    ref = claim.txHash;
+    utxo = await ownerContract.getVaultUtxo(ref);
+    const heirAfter = await balance(provider, heirAddress);
+    expect(heirAfter - heirBefore).toBeGreaterThan(5_000_000n);
+    expect((await ownerContract.readVault(utxo!))?.withdrawn).toEqual([6_000_000n]);
+    // 13 ADA - 6 ADA paid out.
+    expect(await balance(provider, ownerContract.address)).toBe(7_000_000n);
+
+    // Once the grace period is over, the owner cannot close it any more.
+    await expect(ownerContract.close(utxo!)).rejects.toThrow(/belongs to the heirs/);
+
+    // --- A second vault can be closed inside its grace period -------------
+    const second = await ownerContract.createVault({
+      heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 3_000_000n }],
+      deadline: (await chainTime(provider)) + 60_000,
+      grace: 30_000,
+      release: 60_000,
+      maxHeartbeat: 120_000,
       lovelace: 5_000_000n,
     });
-    await create.sign();
-    await create.submit();
-    await waitForTx(provider, create.txHash);
-    const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
-    expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
-
-    // Paused: the redeem validator rejects the spend (script evaluation fails).
-    await setPaused(true);
-    await expect(contract.redeemGiftCard(giftUtxo!)).rejects.toThrow();
-
-    // Unpaused: redeeming works again.
-    await setPaused(false);
-    const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await waitForTx(provider, redeem.txHash);
-    expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
+    await waitForTx(provider, await signAndSubmit(second));
+    const secondUtxo = await ownerContract.getVaultUtxo(second.txHash);
+    const close = await ownerContract.close(secondUtxo!);
+    await waitForTx(provider, await signAndSubmit(close));
+    expect(await ownerContract.getVaultUtxo(second.txHash)).toBeDefined();
   }, 600_000);
 });

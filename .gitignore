@@ -2,6 +2,8 @@
 /target/
 build/
 dist/
+# Aiken's direct output; the committed artifact is blueprint/plutus.json.
+/on-chain/plutus.json
 # Generated code (e.g. blueprint bundled into the off-chain library)
 *.generated.ts
 

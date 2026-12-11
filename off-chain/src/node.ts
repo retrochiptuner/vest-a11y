@@ -4,12 +4,13 @@ import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
   customNetwork,
+  KoiosProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import { VaultContract } from "./contract.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -32,15 +33,20 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • BLOCKFROST_API_KEY set → blockfrost.io, whose project id encodes the
+//     network (`preprod…`, `preview…`, `mainnet…`).
+//   • DEMETER_API_KEY set → Demeter's Blockfrost-compatible API.
+//   • otherwise → Koios (https://koios.rest), which works without a key on
+//     its public tier. KOIOS_API_TOKEN is optional and only raises limits.
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; projectId: string }
+  | { kind: "demeter"; url: string }
+  | { kind: "koios"; network: "preview" | "preprod"; token: string };
 
-export type GiftCardEnv = {
+export type VaultEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -48,7 +54,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: VaultEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -58,9 +64,10 @@ export type EnvResult =
  * already set in `process.env`.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preview).
+ * Connecting to a public network: requires MNEMONIC and a provider. Without a
+ * provider key it uses Koios's public tier; BLOCKFROST_API_KEY (recommended for
+ * volume) or DEMETER_API_KEY are used when present. CARDANO_NETWORK is optional
+ * (preview | preprod | mainnet; default preprod).
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
@@ -69,25 +76,49 @@ export function loadEnv(
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
 
-  const network = (process.env.CARDANO_NETWORK ?? "preview") as Network;
+  const network = (process.env.CARDANO_NETWORK ?? "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
+  const blockfrostKey = (process.env.BLOCKFROST_API_KEY ?? "").trim();
+  const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+  const koiosToken = (process.env.KOIOS_API_TOKEN ?? "").trim();
 
   const missing: string[] = [];
   if (!(network in NETWORK_IDS))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
+  // The connection seam: a local devnet (INDEXER_URL) wins over a public
+  // provider; then Blockfrost, Demeter, and finally Koios's public tier (which
+  // needs no key at all).
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
-  } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
+  } else if (blockfrostKey) {
+    const expected = { preview: "preview", preprod: "preprod", mainnet: "mainnet" }[
+      network
+    ];
+    if (expected && !blockfrostKey.startsWith(expected)) {
+      missing.push(
+        `BLOCKFROST_API_KEY (a ${network} project id starts with "${expected}")`,
+      );
+    }
+    provider = { kind: "blockfrost", projectId: blockfrostKey };
+  } else if (demeterKey) {
     provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
+      kind: "demeter",
+      url: demeterUrl(network in NETWORK_IDS ? network : "preview", demeterKey),
+    };
+  } else {
+    if (network === "mainnet") {
+      missing.push(
+        "BLOCKFROST_API_KEY (Koios's public tier is for testnets; give a key on mainnet)",
+      );
+    }
+    provider = {
+      kind: "koios",
+      network: network === "preview" ? "preview" : "preprod",
+      token: koiosToken,
     };
   }
 
@@ -114,8 +145,16 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
-  // A URL (not a project id) selects Mesh's custom-endpoint mode.
-  return new BlockfrostProvider(config.url);
+  if (config.kind === "demeter") {
+    // A URL (not a project id) selects Mesh's custom-endpoint mode.
+    return new BlockfrostProvider(config.url);
+  }
+  if (config.kind === "koios") {
+    return new KoiosProvider(config.network, config.token);
+  }
+  // A project id carries its network prefix (`preprod…`); Mesh derives the
+  // base URL from it.
+  return new BlockfrostProvider(config.projectId);
 }
 
 /**
@@ -126,7 +165,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: VaultEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -180,7 +219,7 @@ export function saveDeployment(
  * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: VaultEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -201,14 +240,14 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 
 /**
  * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
+ * a VaultContract gated by it. Backend convenience; a frontend constructs
+ * ProtocolSettings / VaultContract directly with its own wallet.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
+export async function createVaultContractFromEnv(options: {
+  env: VaultEnv;
   deployment: SettingsDeployment;
 }): Promise<{
-  contract: GiftCardContract;
+  contract: VaultContract;
   settings: ProtocolSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
@@ -218,7 +257,7 @@ export async function createGiftCardContractFromEnv(options: {
   const network = await resolveNetwork(env, provider);
 
   const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
+  const contract = new VaultContract({
     provider,
     network,
     wallet,
@@ -280,9 +319,9 @@ export async function waitUntil(
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
- * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
- * devnet's `just dev`.
+ * wallet has something to spend. No-op on a public provider (use a pre-funded
+ * wallet there). Requires YACI_ADMIN_URL to have been published to ../.env by
+ * the devnet's `just dev`.
  *
  * `ada` is the amount in **ADA** (Yaci's topup unit), not lovelace.
  */

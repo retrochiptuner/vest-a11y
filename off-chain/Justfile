@@ -1,5 +1,5 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library, beta) — inheritance vault
+# gated by the Settings protocol's pause flag
 # Part of vest-a11y
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
@@ -31,7 +31,7 @@ dev: _install
     npm run start
 
 # Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
+# key, and save it to settings.json. Vaults are bound to it. <delay> is the
 # minimum ms between proposing a change and applying it.
 settings-init delay="0": _install
     npx tsx src/cli.ts settings-init {{delay}}
@@ -44,17 +44,41 @@ pause: _install
 unpause: _install
     npx tsx src/cli.ts unpause
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+# Create a vault and lock <ada>. Times accept ISO 8601 or "+Nd"/"+Nh"; each
+# --heir is <address>:<ada>. Example:
+#   just -f off-chain/Justfile create --deadline +30d --grace 90d \
+#       --release 365d --heartbeat 30d --lovelace 100 \
+#       --heir addr_test1...:50 --heir addr_test1...:50
+create *args: _install
+    npx tsx src/cli.ts create {{args}}
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# List the vaults at the script address.
+list: _install
+    npx tsx src/cli.ts list
+
+# Show one vault: <ref> is a tx hash, or txHash#index for a multi-output tx.
+view ref: _install
+    npx tsx src/cli.ts view {{ref}}
+
+# Check in: extend the deadline. <when> is ISO 8601 or "+30d".
+check-in ref when: _install
+    npx tsx src/cli.ts check-in {{ref}} {{when}}
+
+# Add <ada> to an existing vault.
+top-up ref ada: _install
+    npx tsx src/cli.ts top-up {{ref}} {{ada}}
+
+# Withdraw surplus <ada> the heirs are not entitled to. Fails while paused.
+withdraw ref ada: _install
+    npx tsx src/cli.ts withdraw {{ref}} {{ada}}
+
+# Claim an heir's newly vested slice. The wallet must be that heir.
+claim ref heir-index: _install
+    npx tsx src/cli.ts claim {{ref}} {{heir-index}}
+
+# Close a vault inside its grace period and take everything back.
+close ref: _install
+    npx tsx src/cli.ts close {{ref}}
 
 clean:
     @rm -rf node_modules dist

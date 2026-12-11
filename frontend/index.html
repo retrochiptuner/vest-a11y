@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="VestA11y: un cofre de herencia digital en Cardano. Si el dueño deja de dar señales de vida, sus herederos reciben el ADA de forma gradual."
+    />
+    <title>VestA11y — herencia digital accesible</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido principal</a>
+
+    <header class="site-header">
+      <p class="eyebrow">Cardano DevX Hackathon</p>
+      <h1>VestA11y</h1>
+      <p class="tagline">
+        Un cofre de herencia digital en Cardano. Si dejás de dar señales de
+        vida, tus herederos reciben el ADA de forma gradual.
+      </p>
+    </header>
+
+    <nav class="site-nav" aria-label="Secciones de la página">
+      <ul>
+        <li><a href="#estado">Estado de la red</a></li>
+        <li><a href="#billetera">Billetera</a></li>
+        <li><a href="#crear">Crear un cofre</a></li>
+        <li><a href="#cofres">Cofres existentes</a></li>
+        <li><a href="#ayuda">Cómo funciona</a></li>
+      </ul>
+    </nav>
+
+    <main id="contenido" tabindex="-1">
+      <div id="anuncio" class="status" role="status" aria-live="polite"></div>
+      <div id="errores" class="errors" role="alert" tabindex="-1" hidden></div>
+
+      <section id="estado" aria-labelledby="estado-titulo">
+        <h2 id="estado-titulo">Estado de la red</h2>
+        <dl class="facts">
+          <div>
+            <dt>Red</dt>
+            <dd id="red">Cargando…</dd>
+          </div>
+          <div>
+            <dt>Proveedor de datos</dt>
+            <dd id="proveedor">Cargando…</dd>
+          </div>
+          <div>
+            <dt>Protocolo</dt>
+            <dd id="pausa">Consultando…</dd>
+          </div>
+          <div>
+            <dt>Dirección del cofre</dt>
+            <dd><code id="direccion-cofre">—</code></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section id="billetera" aria-labelledby="billetera-titulo">
+        <h2 id="billetera-titulo">Billetera</h2>
+        <p id="billetera-texto">
+          Conectá una billetera CIP-30 (Lace, Eternl, Nami…) para crear cofres y
+          firmar acciones. Podés leer los cofres sin conectar ninguna.
+        </p>
+        <div id="billeteras" class="wallet-list"></div>
+        <div id="billetera-conectada" class="wallet-state" hidden></div>
+      </section>
+
+      <section id="crear" aria-labelledby="crear-titulo">
+        <h2 id="crear-titulo">Crear un cofre</h2>
+        <p>
+          El dueño da una señal de vida antes de la fecha límite. Si no lo hace,
+          empieza un período de gracia y después la herencia se libera de forma
+          lineal para cada heredero.
+        </p>
+        <form id="form-crear" novalidate>
+          <fieldset>
+            <legend>Fechas</legend>
+            <p class="hint" id="ayuda-fechas">
+              Todos los plazos se cuentan en días. La fecha límite es la primera
+              señal de vida esperada.
+            </p>
+            <div class="field">
+              <label for="fecha-limite">Primera fecha límite</label>
+              <input
+                id="fecha-limite"
+                name="fecha-limite"
+                type="datetime-local"
+                required
+                aria-describedby="ayuda-fechas"
+              />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="dias-gracia">Período de gracia (días)</label>
+                <input id="dias-gracia" name="dias-gracia" type="number" min="0" step="1" value="7" required />
+              </div>
+              <div class="field">
+                <label for="dias-liberacion">Liberación de la herencia (días)</label>
+                <input id="dias-liberacion" name="dias-liberacion" type="number" min="1" step="1" value="180" required />
+              </div>
+              <div class="field">
+                <label for="dias-latido">Máximo entre señales de vida (días)</label>
+                <input id="dias-latido" name="dias-latido" type="number" min="1" step="1" value="30" required />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Monto a guardar</legend>
+            <div class="field">
+              <label for="monto-ada">ADA a bloquear</label>
+              <input id="monto-ada" name="monto-ada" type="number" min="1" step="0.000001" value="100" required />
+              <p class="hint" id="ayuda-monto">
+                Los herederos reciben como máximo la suma de sus partes. El
+                excedente queda disponible para el dueño.
+              </p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Herederos</legend>
+            <p class="hint" id="ayuda-herederos">
+              Cada heredero se identifica por una dirección de pago
+              <code>addr_test1…</code>. Usá una dirección propia de la red
+              Preprod.
+            </p>
+            <div id="herederos" class="heirs"></div>
+            <button id="agregar-heredero" type="button" class="secondary">
+              Añadir otro heredero
+            </button>
+          </fieldset>
+
+          <p id="crear-requisito" class="hint">
+            Conectá una billetera para habilitar la creación del cofre.
+          </p>
+          <button id="crear-boton" type="submit" disabled>Crear el cofre</button>
+        </form>
+      </section>
+
+      <section id="cofres" aria-labelledby="cofres-titulo">
+        <h2 id="cofres-titulo">Cofres existentes</h2>
+        <div class="section-actions">
+          <button id="recargar" type="button" class="secondary">Recargar la lista</button>
+        </div>
+        <p id="cofres-vacio">Cargando cofres…</p>
+        <div id="lista-cofres" class="vaults"></div>
+      </section>
+
+      <section id="ayuda" aria-labelledby="ayuda-titulo">
+        <h2 id="ayuda-titulo">Cómo funciona</h2>
+        <ol class="help-list">
+          <li>
+            <strong>Señal de vida.</strong> El dueño hace check-in antes de la
+            fecha límite y la extiende, como mucho, el máximo configurado.
+          </li>
+          <li>
+            <strong>Gracia.</strong> Si la fecha límite pasa, el dueño todavía
+            puede reactivar o cerrar el cofre durante el período de gracia.
+          </li>
+          <li>
+            <strong>Herencia gradual.</strong> Después de la gracia, la parte de
+            cada heredero se libera linealmente durante el período de liberación.
+          </li>
+          <li>
+            <strong>Pausa de seguridad.</strong> El protocolo puede pausarse; con
+            la pausa activa no se puede reclamar ni retirar el excedente.
+          </li>
+        </ol>
+        <p>
+          Los montos son de prueba: esta aplicación usa la red Preprod de
+          Cardano y el ADA no tiene valor real.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        VestA11y · proyecto original para la Cardano DevX Hackathon 2026 ·
+        <a href="https://github.com/retrochiptuner/vest-a11y">código fuente</a>
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,23 @@
+# Frontend component — accessible Preprod dApp for the VestA11y vault
+# Part of vest-a11y
+#
+# The app is a static Vite page. It reads the public deployment description in
+# public/deployment.json (written by `just -f off-chain/Justfile export-frontend`)
+# and talks to Preprod through a public provider (Koios by default).
+#
+#   just dev     install deps if needed, then serve http://127.0.0.1:5173
+#   just build   type-check and produce a static build in dist/
+#   just clean   remove node_modules and dist
+
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# One documented command: install on first run, then serve the app.
+dev: _install
+    npm run dev
+
+build: _install
+    @npm run --silent build
+
+clean:
+    @rm -rf node_modules dist

@@ -1,7 +1,7 @@
 {
   "name": "vest-a11y-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for vest-a11y — importable as a library",
+  "description": "Off-chain inheritance-vault + contracts-library Settings bindings for vest-a11y — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

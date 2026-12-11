@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build and test (Aiken + MeshJS + Yaci devnet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            off-chain/package-lock.json
+            frontend/package-lock.json
+
+      - uses: extractions/setup-just@v2
+
+      - uses: aiken-lang/setup-aiken@v1
+        with:
+          version: v1.1.24
+
+      - name: Install Yaci DevKit (Docker is available on the runner)
+        run: npm install -g @bloxbean/yaci-devkit
+
+      - name: Build everything
+        run: just build
+
+      - name: Test everything, including the devnet integration test
+        run: just test
+        env:
+          # A green run must prove the devnet actually started, never a skip.
+          CARDANO_INIT_REQUIRE_DEVNET: "1"

@@ -66,7 +66,7 @@ VaultAction
 - `now <= deadline + grace` (no reviving after the grace period has ended).
 - `now < new_deadline <= now + max_heartbeat`.
 - One continuing output at the same script address and same inline datum,
-  except `deadline = new_deadline`. Value is unchanged (or larger).
+  except `deadline = new_deadline`. Its value is exactly the input's value.
 
 ### 4.2 TopUp
 
@@ -78,9 +78,11 @@ VaultAction
 
 - The protocol is **not paused** (Settings reference input).
 - Owner credential is authorized.
-- Pays `amount` lovelace to the owner's address.
-- `lovelace(continuation) >= protected`, continuation datum unchanged.
-- At least one lovelace is withdrawn (`amount > 0`).
+- Some output pays `amount` lovelace to the owner credential's payment address.
+- `amount > 0`.
+- One continuing output at the same script address with the unchanged datum and
+  exactly `lovelace(input) - amount` lovelace; its lovelace is still
+  `>= protected`, and other assets are retained.
 
 ### 4.4 Claim
 
@@ -101,8 +103,8 @@ entitlement, and rounding can only under-pay by at most one lovelace per claim.
 ### 4.5 Close
 
 - Owner credential is authorized.
-- `now <= deadline + grace` (the owner cannot close once the heirs may claim),
-  or `sum(withdrawn) == 0` and `now <= deadline + grace + release`.
+- The validity range is **not entirely after** `deadline + grace`, so the
+  transaction can only land while the owner may still revive the vault.
 - No continuing output is required: the owner takes everything.
 
 ## 5. Invariants
@@ -129,11 +131,11 @@ entitlement, and rounding can only under-pay by at most one lovelace per claim.
 | Owner drains heirs' funds | `protected` is enforced on every spend; `Close` is only allowed inside the grace window. |
 | Owner is hospitalized but alive | `grace` window (recommended 30 days) lets the owner revive with a single check-in. |
 | Owner forgets to check in | Off-chain reminder: the frontend shows days left and can export a calendar reminder; real notifications are roadmap. |
-| Duplicate/rogue UTxOs at the script address | No vault NFT in v1: a vault is identified by its datum. Anyone can create their own vault UTxO; a rogue datum can only trap the creator's own funds. Roadmap: one-shot NFT per vault (see `giftcard` in the `cardano-init` scaffold for the pattern). |
+| Duplicate/rogue UTxOs at the script address | No vault NFT in v1: a vault is identified by its datum. Anyone can create their own vault UTxO; a rogue datum can only trap the creator's own funds. Roadmap: one-shot NFT per vault (mint policy parameterised by a seed UTxO). |
 | ADA-only | v1 supports lovelace only, to keep value arithmetic auditable. Multi-asset is roadmap. |
 | Claiming is manual | Heirs must know and act; no auto-execution on Cardano. The pitch explains this honestly. |
 | Small remainder below min-UTxO | Off-chain enforces a minimum entitlement per heir; if a continuation would drop below the min UTxO, the frontend asks the owner to top up or the heir to wait for full vesting. |
-| Library is pre-release | Pinned `contracts-library-aiken` v0.2.0 and `@contracts-library/meshjs`; security review notes in README. |
+| Library is pre-release | Pinned `contracts-library-aiken` v0.1.0 and `@contracts-library/meshjs`; security review notes in README. |
 
 ## 7. Why `contracts-library`
 

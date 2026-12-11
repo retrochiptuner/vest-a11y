@@ -1,0 +1,22 @@
+{
+  "name": "vest-a11y-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Accessible preprod frontend for the VestA11y inheritance vault",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@contracts-library/meshjs": "^0.2.0",
+    "@meshsdk/core": "2.0.1",
+    "vest-a11y-off-chain": "file:../off-chain"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vite": "^7.0.0",
+    "vite-plugin-node-polyfills": "^0.28.0"
+  }
+}
