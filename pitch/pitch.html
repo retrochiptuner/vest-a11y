@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>VestA11y — pitch</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #111827;
+        --muted: #4b5563;
+        --accent: #0f766e;
+        --line: #d1d5db;
+      }
+      @page {
+        size: A4;
+        margin: 18mm 16mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 190mm;
+        font: 11.5pt/1.45 "Segoe UI", Arial, sans-serif;
+        color: var(--ink);
+      }
+      section {
+        break-after: page;
+        page-break-after: always;
+        padding-block: 2mm;
+      }
+      section:last-of-type {
+        break-after: auto;
+        page-break-after: auto;
+      }
+      h1 {
+        font-size: 24pt;
+        margin: 0 0 4mm;
+        line-height: 1.15;
+      }
+      h2 {
+        font-size: 17pt;
+        margin: 0 0 4mm;
+        color: var(--accent);
+      }
+      h3 {
+        font-size: 12.5pt;
+        margin: 5mm 0 2mm;
+      }
+      p,
+      li {
+        margin: 0 0 2.5mm;
+      }
+      ul,
+      ol {
+        padding-left: 6mm;
+      }
+      .kicker {
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 9pt;
+        color: var(--muted);
+        margin-bottom: 3mm;
+      }
+      .lead {
+        font-size: 13pt;
+        color: var(--muted);
+      }
+      .cover {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 240mm;
+      }
+      .cover dl {
+        margin: 10mm 0 0;
+        display: grid;
+        grid-template-columns: 34mm 1fr;
+        gap: 2mm 4mm;
+      }
+      .cover dt {
+        color: var(--muted);
+      }
+      .cover dd {
+        margin: 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 3mm 0 4mm;
+        font-size: 10.5pt;
+      }
+      th,
+      td {
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        padding: 2mm 2mm;
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+      }
+      td.num,
+      th.num {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .note {
+        font-size: 9.5pt;
+        color: var(--muted);
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4mm 8mm;
+      }
+      .box {
+        border: 1px solid var(--line);
+        border-radius: 2mm;
+        padding: 3mm 4mm;
+      }
+      .box h3 {
+        margin-top: 0;
+      }
+      code {
+        font-family: Consolas, monospace;
+        font-size: 9.5pt;
+        word-break: break-all;
+      }
+      footer {
+        margin-top: 6mm;
+        font-size: 9pt;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <section class="cover">
+      <p class="kicker">Cardano DevX Hackathon 2026 · DeFi</p>
+      <h1>VestA11y</h1>
+      <p class="lead">
+        A non-custodial inheritance vault on Cardano. If the owner stops checking
+        in, the heirs receive the ADA gradually — and every screen works with a
+        screen reader.
+      </p>
+      <dl>
+        <dt>Team</dt>
+        <dd>Fernando, “retrochiptuner” (solo entrant)</dd>
+        <dt>Repository</dt>
+        <dd>github.com/retrochiptuner/vest-a11y</dd>
+        <dt>Network</dt>
+        <dd>Preprod (test ADA)</dd>
+        <dt>Stack</dt>
+        <dd>cardano-init · Aiken · MeshJS · ContractsLibrary (Settings)</dd>
+        <dt>Date</dt>
+        <dd>December 2026</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>The problem</h2>
+      <p>
+        Self-custody has a single point of failure: the owner. When the owner dies
+        or loses capacity, the keys die with them. Around 20% of Bitcoin is
+        estimated to be lost forever, and the same risk applies to every
+        self-custodied ADA balance.
+      </p>
+      <ul>
+        <li>
+          Wills do not move on-chain assets: an executor still needs the seed
+          phrase, and sharing it while alive destroys the security model.
+        </li>
+        <li>
+          Multisig heirs are complex for families, and they need to be online at
+          the same moment.
+        </li>
+        <li>
+          Existing dead-man-switch products are custodial, EVM-only, or unusable
+          with a screen reader. Inheritance is exactly the moment when a family
+          cannot afford an inaccessible form.
+        </li>
+      </ul>
+      <h3>Who pays for the problem</h3>
+      <p>
+        Anyone holding meaningful value in self-custody, and the professionals
+        who serve them: estate lawyers, notaries, wallet providers and DAOs whose
+        treasuries depend on one or two signers.
+      </p>
+    </section>
+
+    <section>
+      <h2>The product</h2>
+      <ol>
+        <li>
+          <strong>Create a vault.</strong> The owner sets a deadline, a grace
+          period, a vesting duration, heirs with shares, and the amount.
+        </li>
+        <li>
+          <strong>Check in.</strong> A signed transaction extends the deadline.
+          No server, no email, no trust in us.
+        </li>
+        <li>
+          <strong>Inactivity.</strong> After the deadline the grace period opens:
+          only then can the owner close the vault and take everything back. The
+          heirs still cannot touch it.
+        </li>
+        <li>
+          <strong>Vesting.</strong> After the grace period, each heir claims only
+          the slice that has vested so far, linearly. A mistake in the heir list
+          cannot drain the whole balance at once.
+        </li>
+      </ol>
+      <p>
+        v1 is deliberately narrow: ADA only, payment-key heirs, no NFT, no
+        oracles. Every limitation is documented, and the on-chain rules are
+        covered by 20 Aiken checks plus a devnet end-to-end test.
+      </p>
+      <div class="box">
+        <h3>Why it is different</h3>
+        <ul>
+          <li>Non-custodial: the protocol never holds keys or funds.</li>
+          <li>Gradual release instead of a single irreversible transfer.</li>
+          <li>
+            Protocol-wide pause through ContractsLibrary’s Settings, for
+            incident response and compliance.
+          </li>
+          <li>Accessible by design: NVDA-tested flows, no drag-and-drop.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <h2>What exists today</h2>
+      <ul>
+        <li>Aiken validator with heartbeat, grace period, linear vesting, owner
+          withdrawal of the surplus, and Settings-gated pause.</li>
+        <li>MeshJS off-chain library and CLI: create, check-in, top-up,
+          withdraw, claim, close, settings-init, pause, unpause.</li>
+        <li>Accessible Vite frontend against Preprod, with a public
+          <code>deployment.json</code> descriptor.</li>
+        <li>
+          <code>just build</code> and <code>just test</code> green; CI runs the
+          devnet end-to-end suite on GitHub Actions.
+        </li>
+        <li>Protocol specification in <code>spec/vault.md</code>.</li>
+      </ul>
+      <p class="note">
+        Deployment references (policy ID, script hash, script address, tx) are in
+        the README of the submitted commit.
+      </p>
+      <h3>Unit of value</h3>
+      <p>
+        One vault protects a balance until the owner stops signing. The product
+        is sold per vault, per year, plus a success fee when heirs claim.
+      </p>
+    </section>
+
+    <section>
+      <h2>Architecture and security</h2>
+      <div class="grid2">
+        <div>
+          <h3>On-chain</h3>
+          <p>
+            One Plutus V3 validator parameterised by the Settings NFT and asset.
+            The datum holds owner, heirs, amounts, deadline, grace, vesting, and
+            what each heir already withdrew.
+          </p>
+          <p>
+            Every action re-checks the value kept for the heirs, so no path can
+            reduce their entitlement.
+          </p>
+        </div>
+        <div>
+          <h3>Off-chain</h3>
+          <p>
+            MeshJS builds the transactions; validity ranges are computed from
+            chain time, not the local clock. The same library powers the CLI, the
+            tests and the dApp.
+          </p>
+          <p>
+            Settings comes from ContractsLibrary, so the pause switch is shared
+            with other protocols instead of being reinvented.
+          </p>
+        </div>
+      </div>
+      <h3>Trust model</h3>
+      <ul>
+        <li>No admin can move user funds; the pause flag can only stop actions.</li>
+        <li>Heirs are plain verification keys, so recovery is a normal wallet.</li>
+        <li>Owner can always top up or withdraw the surplus they did not commit.</li>
+        <li>
+          Known limits: the owner’s key is still the root of trust; lost owner
+          keys and a permanently paused protocol are documented risks.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Market</h2>
+      <p>
+        Bottom-up, because top-down “estate planning” numbers hide the real
+        constraint: only self-custody users are our customer.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th class="num">Estimate</th>
+            <th>Assumption</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Cardano wallets above $10k</td>
+            <td class="num">100k</td>
+            <td>Order of magnitude; most value sits in a minority of addresses</td>
+          </tr>
+          <tr>
+            <td>Reachable in 3 years</td>
+            <td class="num">1%</td>
+            <td>Wallet partnerships and estate-lawyer channel</td>
+          </tr>
+          <tr>
+            <td>Active vaults, year 3</td>
+            <td class="num">1,000</td>
+            <td>Conservative adoption for a niche product</td>
+          </tr>
+          <tr>
+            <td>Average protected value</td>
+            <td class="num">$15k</td>
+            <td>Mixed retail, not whale-driven</td>
+          </tr>
+          <tr>
+            <td>Protected assets under management</td>
+            <td class="num">$15M</td>
+            <td>1,000 × $15k</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">
+        No public figure for “ADA in self-custody by size” exists; the estimate is
+        an assumption to be validated with wallet partners in the first year.
+      </p>
+      <h3>Adjacent segments</h3>
+      <ul>
+        <li>DAOs and foundations with single-signer treasuries.</li>
+        <li>Estates and notaries that already manage digital assets.</li>
+        <li>
+          Accessibility-focused wallets and community organisations that need a
+          reference implementation.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Business model</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Revenue line</th>
+            <th class="num">Price</th>
+            <th>When</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Vault setup</td>
+            <td class="num">20 ADA</td>
+            <td>One-off, at creation</td>
+          </tr>
+          <tr>
+            <td>Vault subscription</td>
+            <td class="num">2 ADA / month</td>
+            <td>Recurring, optional reminders and support</td>
+          </tr>
+          <tr>
+            <td>Success fee</td>
+            <td class="num">0.5%</td>
+            <td>On value released to heirs</td>
+          </tr>
+          <tr>
+            <td>Partner licence</td>
+            <td class="num">$12k / year</td>
+            <td>Wallets, notaries and DAOs embedding the vault</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        The subscription is the only part that needs a server (reminders and
+        support) and it is optional: the vault keeps working on-chain without it.
+        That keeps the pitch honest — we monetise convenience, not custody.
+      </p>
+      <h3>Why customers accept it</h3>
+      <ul>
+        <li>20 ADA is small against a balance that is otherwise lost forever.</li>
+        <li>The success fee aligns us with heirs actually receiving the funds.</li>
+        <li>
+          Partners pay for a ready, audited, accessible module instead of
+          building inheritance internally.
+        </li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Unit economics</h2>
+      <p>Year 3, conservative scenario: 1,000 active vaults, 150 claims.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Line</th>
+            <th class="num">Calculation</th>
+            <th class="num">USD / year</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Subscriptions</td>
+            <td class="num">1,000 × $6</td>
+            <td class="num">6,000</td>
+          </tr>
+          <tr>
+            <td>Setup fees</td>
+            <td class="num">300 new × $5</td>
+            <td class="num">1,500</td>
+          </tr>
+          <tr>
+            <td>Success fees</td>
+            <td class="num">150 × 0.5% × $15k</td>
+            <td class="num">112,500</td>
+          </tr>
+          <tr>
+            <td>Partner licences</td>
+            <td class="num">2 × $12k</td>
+            <td class="num">24,000</td>
+          </tr>
+          <tr>
+            <td><strong>Revenue</strong></td>
+            <td class="num"></td>
+            <td class="num"><strong>144,000</strong></td>
+          </tr>
+          <tr>
+            <td>Infrastructure and monitoring</td>
+            <td class="num"></td>
+            <td class="num">12,000</td>
+          </tr>
+          <tr>
+            <td>One engineer</td>
+            <td class="num"></td>
+            <td class="num">90,000</td>
+          </tr>
+          <tr>
+            <td>Legal, audit amortisation, support</td>
+            <td class="num"></td>
+            <td class="num">42,000</td>
+          </tr>
+          <tr>
+            <td><strong>Costs</strong></td>
+            <td class="num"></td>
+            <td class="num"><strong>144,000</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Break-even sits at roughly 1,000 active vaults, or earlier with four
+        partner licences. The first audit and legal review are the fixed cost that
+        the hackathon prize and the Demeter credits cover.
+      </p>
+      <p class="note">
+        Prices in ADA are converted at $0.30; a subscription priced in a
+        stablecoin removes that exposure after mainnet.
+      </p>
+    </section>
+
+    <section>
+      <h2>Go to market</h2>
+      <ol>
+        <li>
+          <strong>Wallet partnership.</strong> Ship the vault as an embedded
+          module in a wallet that already has the user’s keys. The wallet keeps
+          the customer, we take the licence and the success fee.
+        </li>
+        <li>
+          <strong>Estate lawyers and notaries.</strong> They already sell the
+          conversation; give them a dashboard and a referral fee, and the vault
+          becomes the technical step of an existing service.
+        </li>
+        <li>
+          <strong>Accessibility communities.</strong> Every competitor’s form is
+          a barrier; we ship NVDA-tested flows and publish the audit trail. That
+          is a defensible positioning, not a feature.
+        </li>
+        <li>
+          <strong>DAOs and foundations.</strong> Treasury succession is the same
+          primitive with a multisig owner and larger contracts.
+        </li>
+      </ol>
+      <h3>Roadmap</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Phase</th>
+            <th>Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Now (hackathon)</td>
+            <td>Preprod deployment, ADA-only vault, accessible frontend, tests</td>
+          </tr>
+          <tr>
+            <td>Q1 2027</td>
+            <td>External audit, multi-asset (stablecoins, native tokens), reminders service</td>
+          </tr>
+          <tr>
+            <td>Q2 2027</td>
+            <td>Mainnet, wallet module, first notary pilot</td>
+          </tr>
+          <tr>
+            <td>Q3 2027</td>
+            <td>DAO treasury profile, partner licences, success-fee automation</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Risks and mitigations</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Risk</th>
+            <th>Mitigation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>False positive: the owner is alive but silent</td>
+            <td>Long grace period, owner can close during grace, reminders before the deadline</td>
+          </tr>
+          <tr>
+            <td>Owner loses the key</td>
+            <td>Documented; heirs still receive after the deadline, which is the point</td>
+          </tr>
+          <tr>
+            <td>Legal classification as a will or custody</td>
+            <td>Non-custodial transfer mechanism, jurisdiction-by-jurisdiction review, notary partners</td>
+          </tr>
+          <tr>
+            <td>Protocol-wide pause abused</td>
+            <td>Pause only blocks actions, never moves funds; Settings ownership documented</td>
+          </tr>
+          <tr>
+            <td>Smart-contract bug</td>
+            <td>Aiken property tests, devnet end-to-end, external audit before mainnet, value caps</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>What we are not claiming</h3>
+      <p>
+        VestA11y does not replace a will, does not hold funds and does not prove
+        death. It is a deterministic, inspectable transfer mechanism that a will
+        can point to.
+      </p>
+    </section>
+
+    <section>
+      <h2>Team and ask</h2>
+      <p>
+        Solo entry: Fernando (“retrochiptuner”), deafblind developer, building
+        with AI assistance as allowed by the rules. Accessibility is not a
+        marketing angle here; it is the reason the product exists and the reason
+        the interface has no drag-and-drop, no canvas and no visual-only state.
+      </p>
+      <h3>What the prize funds</h3>
+      <ul>
+        <li>An external audit of the validator before mainnet.</li>
+        <li>A legal review of the transfer mechanism in two jurisdictions.</li>
+        <li>The optional reminders service and a notary pilot.</li>
+      </ul>
+      <h3>Links</h3>
+      <ul>
+        <li>Repository: github.com/retrochiptuner/vest-a11y</li>
+        <li>Specification: spec/vault.md</li>
+        <li>Frontend: Preprod deployment in the README</li>
+      </ul>
+      <footer>
+        Figures in this document are explicit assumptions, not audited market
+        data. They are included so the model can be challenged line by line.
+      </footer>
+    </section>
+  </body>
+</html>
