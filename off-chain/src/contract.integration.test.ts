@@ -209,13 +209,21 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     // --- The heir's right only starts after deadline + grace --------------
     const datum = (await ownerContract.readVault(utxo!))!;
     const start = datum.deadline + datum.grace;
-    await expect(heirContract.claim(utxo!, 0, heirAddress)).rejects.toThrow(
-      /Vesting starts/,
-    );
+    // Pass an explicit time: the guard must be deterministic even when the
+    // host clock and the devnet clock have drifted apart.
+    await expect(
+      heirContract.claim(utxo!, 0, heirAddress, start - 1),
+    ).rejects.toThrow(/Vesting starts/);
 
     await waitUntil(provider, start + datum.release + 2_000);
     const heirBefore = await balance(provider, heirAddress);
-    const claim = await heirContract.claim(utxo!, 0, heirAddress);
+    // Use the chain's time, the same clock the validator sees.
+    const claim = await heirContract.claim(
+      utxo!,
+      0,
+      heirAddress,
+      await chainTime(provider),
+    );
     await waitForTx(provider, await signAndSubmit(claim));
     ref = claim.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);

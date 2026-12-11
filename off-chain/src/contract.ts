@@ -721,7 +721,7 @@ export class VaultContract {
     utxo: UTxO,
     heirIndex: number,
     heirAddress: string,
-    now = Date.now(),
+    now?: number,
   ): Promise<BuiltTx> => {
     const datum = decodeVaultDatum(utxo);
     const heir = datum.heirs[heirIndex];
@@ -729,9 +729,21 @@ export class VaultContract {
     assertAddressMatches(heirAddress, heir.credential, "The heir address");
 
     // The validator reads "now" from the validity range's lower bound, so
-    // compute the vesting at the exact time the script will see.
+    // compute the vesting at the exact time the script will see. Do not clamp
+    // the lower bound to the vesting start: a claim attempted before then must
+    // fail here, instead of silently building a transaction the chain will
+    // reject until later.
+    const at0 =
+      now ??
+      Number(
+        (
+          this.provider.fetchLatestBlock
+            ? await this.provider.fetchLatestBlock()
+            : await this.provider.get("blocks/latest")
+        ).time,
+      ) * 1000;
     const start = vestingStart(datum);
-    const slot = this.slotAtOrAfter(Math.max(now, start + 1));
+    const slot = this.slotAtOrAfter(at0);
     const at = this.slotTime(slot);
     const claimable = vestedAt(datum, heirIndex, at);
     const payout = claimable - (datum.withdrawn[heirIndex] ?? 0n);
