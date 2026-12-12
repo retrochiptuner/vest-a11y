@@ -56,7 +56,7 @@ owner ──check-in──▶ deadline extended (≤ maxHeartbeat)
 
 ```
 vest-a11y/
-├── on-chain/      Aiken validator + unit tests (27 checks)
+├── on-chain/      Aiken validator + unit tests (20 checks)
 ├── off-chain/     MeshJS transaction library, CLI and integration test
 ├── devnet/        Yaci DevKit integration smoke test
 ├── frontend/      Accessible Vite dApp (Preprod)
