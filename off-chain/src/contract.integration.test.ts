@@ -96,7 +96,21 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
   });
   await wallet.init();
   const address = await wallet.getChangeAddress();
-  for (const ada of topUps) await provider.addressTopup(address, ada);
+  for (const ada of topUps) {
+    // Yaci's admin top-up can answer 500 ("Topup failed") while the devnet is
+    // still starting; retry with backoff before giving up.
+    let last: unknown;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await provider.addressTopup(address, ada);
+        break;
+      } catch (err) {
+        last = err;
+        if (attempt >= 4) throw last;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+      }
+    }
+  }
   await poll(
     () => provider.fetchAddressUTxOs(address),
     (utxos) => utxos.length >= topUps.length,

@@ -100,11 +100,15 @@ the vault address. The public output of the deployment is
 
 | Item | Value |
 | --- | --- |
-| Settings policy ID | `<!-- filled at deployment -->` |
-| Settings asset name | `<!-- filled at deployment -->` |
-| Vault script hash | `<!-- filled at deployment -->` |
-| Vault address | `<!-- filled at deployment -->` |
-| Settings tx | `<!-- filled at deployment -->` |
+| Settings policy ID | `192164bf3c0b1d80c090af56725de6c63a06b8f5525cd80ead418bbe` |
+| Settings asset name | `settings` (hex `73657474696e6773`) |
+| Vault script hash | `ffa3fdec98fd9ceff09ec23dcb129765d4e721f7529ccf7090bbbff1` |
+| Vault address | `addr_test1wrl68l0vnr7eemlsnmprmjcjjajafeep7affenmsjzamlug6q3d4m` |
+| Settings tx | [`b8e20c63c485b6d26a3e28bea9ea73a4133caaf96a9cabf7860090eb21df37ea`](https://preprod.cardanoscan.io/transaction/b8e20c63c485b6d26a3e28bea9ea73a4133caaf96a9cabf7860090eb21df37ea) |
+| Demo vault tx | [`b12923ead7493f1e324e454b882f6b2e5f5a9bca3f2d1397f70a874094076c49`](https://preprod.cardanoscan.io/transaction/b12923ead7493f1e324e454b882f6b2e5f5a9bca3f2d1397f70a874094076c49) |
+
+The demo vault holds 100 ADA: 50 ADA vest to one heir and 50 ADA remain
+withdrawable by the owner until the deadline.
 
 ### Configure
 
@@ -158,6 +162,13 @@ It installs dependencies on first run and serves the app at
 `frontend/.env.local` (copy `frontend/.env.example`); no key is required thanks
 to Koios's public tier, and a `VITE_BLOCKFROST_API_KEY` takes priority when you
 want to use your own Preprod provider.
+
+Koios sends no CORS header to browser origins other than its own site, so the
+Vite dev (and preview) server proxies same-origin `/koios/<network>/…` calls to
+`https://<network>.koios.rest`. That is why the local one-command flow needs no
+key. A static `dist/` deploy needs the same reverse proxy, or a Blockfrost key
+via `VITE_BLOCKFROST_API_KEY` (mind that Blockfrost retires Preprod API access
+on 30 Dec 2026).
 
 The interface is built screen-reader first:
 

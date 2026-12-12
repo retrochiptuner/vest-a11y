@@ -257,8 +257,33 @@ function makeProvider(network: Network): Provider {
   const blockfrost = import.meta.env.VITE_BLOCKFROST_API_KEY?.trim();
   if (blockfrost) return new BlockfrostProvider(blockfrost);
   const token = import.meta.env.VITE_KOIOS_API_TOKEN?.trim() ?? "";
-  if (network === "mainnet") return new KoiosProvider("api", token);
-  return new KoiosProvider(network, token);
+  // Koios sends no CORS header to http://127.0.0.1:5173, so go through the
+  // same-origin proxy that vite.config.ts exposes (`just frontend` serves it).
+  const koios = new KoiosProvider(
+    `${window.location.origin}/koios/${network}/api/v1`,
+  );
+  const headers = (
+    koios as unknown as {
+      _axiosInstance?: {
+        defaults?: {
+          headers?: Record<string, unknown> & {
+            common?: Record<string, unknown>;
+          };
+        };
+      };
+    }
+  )._axiosInstance?.defaults?.headers;
+  if (headers) {
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    } else {
+      // Mesh always sends `Authorization: Bearer undefined`. The public Koios
+      // tier rejects an empty/bogus value with 403, so drop the header.
+      delete headers.Authorization;
+      delete headers.common?.Authorization;
+    }
+  }
+  return koios;
 }
 
 function providerLabel(): string {

@@ -150,7 +150,26 @@ export function createProvider(config: ProviderConfig): ChainProvider {
     return new BlockfrostProvider(config.url);
   }
   if (config.kind === "koios") {
-    return new KoiosProvider(config.network, config.token);
+    const provider = new KoiosProvider(config.network, config.token);
+    if (!config.token) {
+      // Mesh always sends `Authorization: Bearer <token>`; Koios rejects the
+      // empty value with a 403, and KoiosProvider swallows that into "no
+      // UTxOs". The public tier wants no header at all.
+      const headers = (provider as unknown as {
+        _axiosInstance?: {
+          defaults?: {
+            headers?: Record<string, unknown> & {
+              common?: Record<string, unknown>;
+            };
+          };
+        };
+      })._axiosInstance?.defaults?.headers;
+      if (headers) {
+        delete headers.Authorization;
+        delete headers.common?.Authorization;
+      }
+    }
+    return provider;
   }
   // A project id carries its network prefix (`preprod…`); Mesh derives the
   // base URL from it.
@@ -331,8 +350,20 @@ export async function topupOnDevnet(
   ada: string,
 ): Promise<boolean> {
   if (provider instanceof YaciProvider) {
-    await provider.addressTopup(address, ada);
-    return true;
+    // The devnet's admin top-up endpoint occasionally answers 500 while the
+    // node is still catching up; a cold start makes that likely. Retry with
+    // backoff instead of failing the whole run.
+    let last: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await provider.addressTopup(address, ada);
+        return true;
+      } catch (err) {
+        last = err;
+        if (attempt < 4) await wait(1000 * 2 ** attempt);
+      }
+    }
+    throw last;
   }
   return false;
 }

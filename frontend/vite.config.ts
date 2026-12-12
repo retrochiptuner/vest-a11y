@@ -13,6 +13,23 @@ import { nodePolyfills } from "vite-plugin-node-polyfills";
 // without it, its imports of Mesh resolve to a second copy under
 // off-chain/node_modules, and the polyfill shims injected there are resolved
 // from the wrong node_modules.
+// Koios serves no CORS header to browser origins other than its own site, so a
+// direct call from http://127.0.0.1:5173 is blocked. The dev (and preview)
+// server proxies a same-origin `/koios/<network>/...` path instead, which also
+// keeps working with no API key. A static deploy needs the same reverse proxy,
+// or a Blockfrost key.
+const koiosProxy = (target: string) => ({
+  target,
+  changeOrigin: true,
+  rewrite: (path: string) => path.replace(/^\/koios\/[^/]+/, ""),
+});
+
+const proxy = {
+  "/koios/preprod": koiosProxy("https://preprod.koios.rest"),
+  "/koios/preview": koiosProxy("https://preview.koios.rest"),
+  "/koios/mainnet": koiosProxy("https://api.koios.rest"),
+};
+
 export default defineConfig({
   plugins: [
     nodePolyfills({
@@ -36,7 +53,9 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     fs: { allow: [".."] },
+    proxy,
   },
+  preview: { proxy },
   build: {
     target: "es2022",
   },

@@ -1,0 +1,22 @@
+{
+  "network": "preprod",
+  "generatedAt": "2026-12-12T00:53:57.698Z",
+  "settings": {
+    "policyId": "192164bf3c0b1d80c090af56725de6c63a06b8f5525cd80ead418bbe",
+    "tokenName": "73657474696e6773",
+    "address": "addr_test1wqvjze9l8s93mqxqjzh4vujaumrr5p4c74f9ekqw44qch0sml2tfx"
+  },
+  "vault": {
+    "scriptHash": "ffa3fdec98fd9ceff09ec23dcb129765d4e721f7529ccf7090bbbff1",
+    "address": "addr_test1wrl68l0vnr7eemlsnmprmjcjjajafeep7affenmsjzamlug6q3d4m"
+  },
+  "settingsDeployment": {
+    "seedUtxo": {
+      "txHash": "67a316ce29749628aa42cbd308d0ffd98ae02b89f1f155077d55bb4adce98022",
+      "outputIndex": 0
+    },
+    "authKeyHash": "46784e71b38394e77461a1bef889a361be01b6de6d09e0baf3c16266",
+    "applyDelay": 0
+  },
+  "paused": false
+}
