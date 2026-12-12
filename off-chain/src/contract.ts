@@ -749,7 +749,7 @@ export class VaultContract {
     const payout = claimable - (datum.withdrawn[heirIndex] ?? 0n);
     if (payout <= 0n) {
       throw new Error(
-        at < start
+        at0 < start
           ? `Vesting starts at ${new Date(start).toISOString()}`
           : "Nothing new has vested yet",
       );

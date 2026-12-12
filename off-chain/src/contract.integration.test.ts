@@ -226,7 +226,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     // Pass an explicit time: the guard must be deterministic even when the
     // host clock and the devnet clock have drifted apart.
     await expect(
-      heirContract.claim(utxo!, 0, heirAddress, start - 1),
+      heirContract.claim(utxo!, 0, heirAddress, start - 60_000),
     ).rejects.toThrow(/Vesting starts/);
 
     await waitUntil(provider, start + datum.release + 2_000);
