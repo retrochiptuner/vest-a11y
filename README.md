@@ -155,8 +155,9 @@ One command:
 just frontend
 ```
 
-It installs dependencies on first run and serves the app at
-<http://127.0.0.1:5173> (the equivalent per-component form is
+It installs dependencies on first run, builds the linked off-chain package if
+its `dist/` is missing (so a clean checkout needs only this command), and
+serves the app at <http://127.0.0.1:5173> (the equivalent per-component form is
 `just -f frontend/Justfile dev`). The page reads
 `frontend/public/deployment.json` and the provider key from
 `frontend/.env.local` (copy `frontend/.env.example`); no key is required thanks
