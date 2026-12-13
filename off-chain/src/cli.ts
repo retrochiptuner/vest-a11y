@@ -533,6 +533,25 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  // Mesh attaches the provider's refusal to `cause`/`details`; printing only
+  // the top-level message hides the reason a transaction was rejected.
+  const safe = (value: unknown): string =>
+    JSON.stringify(value, (_key, item) =>
+      typeof item === "bigint" ? item.toString() : item,
+    ) ?? String(value);
+  const describe = (error: unknown): string => {
+    if (!(error instanceof Error)) return String(error);
+    const parts = [error.message];
+    const { details, cause } = error as {
+      details?: unknown;
+      cause?: unknown;
+    };
+    if (details !== undefined) parts.push(`details: ${safe(details)}`);
+    if (cause !== undefined && cause !== error) {
+      parts.push(`cause: ${describe(cause)}`);
+    }
+    return parts.join("\n");
+  };
+  console.error(describe(err));
   process.exit(1);
 });

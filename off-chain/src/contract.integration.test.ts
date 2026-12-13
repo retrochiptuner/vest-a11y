@@ -173,7 +173,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     const createdAt = await chainTime(provider);
     const create = await ownerContract.createVault({
       heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 6_000_000n }],
-      deadline: createdAt + 15_000,
+      deadline: createdAt + 60_000,
       grace: 5_000,
       release: 8_000,
       maxHeartbeat: 120_000,
@@ -184,7 +184,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     let utxo = await ownerContract.getVaultUtxo(ref);
     expect(utxo, "the create tx should produce a vault UTxO").toBeDefined();
     expect(await ownerContract.readVault(utxo!)).toMatchObject({
-      deadline: createdAt + 15_000,
+      deadline: createdAt + 60_000,
       grace: 5_000,
       release: 8_000,
       withdrawn: [0n],
@@ -192,11 +192,11 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     expect(await balance(provider, ownerContract.address)).toBe(12_000_000n);
 
     // --- Owner keeps it alive ----------------------------------------------
-    const checkIn = await ownerContract.checkIn(utxo!, createdAt + 20_000);
+    const checkIn = await ownerContract.checkIn(utxo!, createdAt + 65_000);
     await waitForTx(provider, await signAndSubmit(checkIn));
     ref = checkIn.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);
-    expect((await ownerContract.readVault(utxo!))?.deadline).toBe(createdAt + 20_000);
+    expect((await ownerContract.readVault(utxo!))?.deadline).toBe(createdAt + 65_000);
 
     const topUp = await ownerContract.topUp(utxo!, 2_000_000n);
     await waitForTx(provider, await signAndSubmit(topUp));

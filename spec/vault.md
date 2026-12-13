@@ -47,7 +47,9 @@ owner may never withdraw while the vault is open. Any lovelace above
 `protected` is the owner's surplus.
 
 Times are POSIX **milliseconds**, matching `contracts-library` vesting.
-`now` is always the lower bound of the transaction validity range.
+`now` is the lower bound of the transaction validity range. Actions that are
+only allowed before the end of the grace period require the **whole** validity
+range to end there too, so a transaction built in time cannot land after it.
 
 ## 4. Actions (redeemer)
 
@@ -63,7 +65,9 @@ VaultAction
 ### 4.1 CheckIn
 
 - Owner credential is authorized.
-- `now <= deadline + grace` (no reviving after the grace period has ended).
+- `now <= deadline + grace`, and the **whole validity range ends at or before**
+  `deadline + grace` (an unbounded upper limit is refused, so a check-in built
+  now can never land after the grace period).
 - `now < new_deadline <= now + max_heartbeat`.
 - One continuing output at the same script address and same inline datum,
   except `deadline = new_deadline`. Its value is exactly the input's value.
@@ -103,16 +107,19 @@ entitlement, and rounding can only under-pay by at most one lovelace per claim.
 ### 4.5 Close
 
 - Owner credential is authorized.
-- The validity range is **not entirely after** `deadline + grace`, so the
-  transaction can only land while the owner may still revive the vault.
+- The **whole validity range ends at or before** `deadline + grace`, so the
+  transaction can only land while the owner may still revive the vault. A
+  close built in time with an unbounded upper limit is refused.
 - No continuing output is required: the owner takes everything.
 
 ## 5. Invariants
 
 1. **Heir protection.** While `now <= deadline + grace`, every spend must leave
    `protected` lovelace locked, or be a `Close` by the owner.
-2. **One-way trigger.** Once `now > deadline + grace`, the owner can no longer
-   close or revive the vault; only heirs can take funds out, and only as they vest.
+2. **One-way trigger.** Once `deadline + grace` has passed, the owner can no
+   longer close or revive the vault; only heirs can take funds out, and only as
+   they vest. The upper bound of the validity range is checked, so a `CheckIn`
+   or `Close` built before the end but allowed to land after it is refused.
 3. **Monotone payouts.** `withdrawn_i` never decreases; the sum of all payouts to
    an heir never exceeds `amount_i`.
 4. **Datum integrity.** `CheckIn`, `TopUp`, `OwnerWithdraw` and `Claim` each

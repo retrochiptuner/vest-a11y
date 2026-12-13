@@ -56,7 +56,7 @@ owner ──check-in──▶ deadline extended (≤ maxHeartbeat)
 
 ```
 vest-a11y/
-├── on-chain/      Aiken validator + unit tests (20 checks)
+├── on-chain/      Aiken validator + unit tests (24 checks)
 ├── off-chain/     MeshJS transaction library, CLI and integration test
 ├── devnet/        Yaci DevKit integration smoke test
 ├── frontend/      Accessible Vite dApp (Preprod)
@@ -102,10 +102,10 @@ the vault address. The public output of the deployment is
 | --- | --- |
 | Settings policy ID | `192164bf3c0b1d80c090af56725de6c63a06b8f5525cd80ead418bbe` |
 | Settings asset name | `settings` (hex `73657474696e6773`) |
-| Vault script hash | `ffa3fdec98fd9ceff09ec23dcb129765d4e721f7529ccf7090bbbff1` |
-| Vault address | `addr_test1wrl68l0vnr7eemlsnmprmjcjjajafeep7affenmsjzamlug6q3d4m` |
+| Vault script hash | `4ce95c6bb9a3f35a0a54c651b45fe4e3bd011c6c33f31dfe40956338` |
+| Vault address | `addr_test1wpxwjhrthx3lxks22nr9rdzlun3m6qgudselx807gz2kxwq0pja7p` |
 | Settings tx | [`b8e20c63c485b6d26a3e28bea9ea73a4133caaf96a9cabf7860090eb21df37ea`](https://preprod.cardanoscan.io/transaction/b8e20c63c485b6d26a3e28bea9ea73a4133caaf96a9cabf7860090eb21df37ea) |
-| Demo vault tx | [`b12923ead7493f1e324e454b882f6b2e5f5a9bca3f2d1397f70a874094076c49`](https://preprod.cardanoscan.io/transaction/b12923ead7493f1e324e454b882f6b2e5f5a9bca3f2d1397f70a874094076c49) |
+| Demo vault tx | [`26fdb702935e2b3658ec4b9a22153bd079d3a28790c97a4448077e264c81d02b`](https://preprod.cardanoscan.io/transaction/26fdb702935e2b3658ec4b9a22153bd079d3a28790c97a4448077e264c81d02b) |
 
 The demo vault holds 100 ADA: 50 ADA vest to one heir and 50 ADA remain
 withdrawable by the owner until the deadline.

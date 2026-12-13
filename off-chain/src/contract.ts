@@ -555,6 +555,30 @@ export class VaultContract {
     return slotToBeginUnixTime(slot, this.slotConfig);
   }
 
+  /**
+   * The validity range for an action that must land before `end` (the end of
+   * the grace period). The lower bound sits a minute in the past because the
+   * provider's node can lag the wall clock; the upper bound is capped inside
+   * the window, so the whole range — not just its start — is before `end`.
+   */
+  private beforeEnd(end: number): {
+    invalidBefore: number;
+    invalidHereafter: number;
+  } {
+    const slot = this.enclosingSlot();
+    const invalidBefore = Math.max(0, slot - 60);
+    const invalidHereafter = Math.min(
+      slot + 3_600,
+      unixTimeToEnclosingSlot(end, this.slotConfig),
+    );
+    if (invalidHereafter <= invalidBefore) {
+      throw new Error(
+        "The grace period ends too soon to build a transaction that lands inside it",
+      );
+    }
+    return { invalidBefore, invalidHereafter };
+  }
+
   private spendPart(utxo: UTxO, action: VaultAction) {
     return spend.plutus({
       utxo,
@@ -639,9 +663,9 @@ export class VaultContract {
    */
   checkIn = async (utxo: UTxO, newDeadline: number): Promise<BuiltTx> => {
     const datum = decodeVaultDatum(utxo);
-    const slot = this.enclosingSlot();
-    const now = this.slotTime(slot);
-    if (now > datum.deadline + datum.grace) {
+    const end = datum.deadline + datum.grace;
+    const now = this.slotTime(this.enclosingSlot());
+    if (now > end) {
       throw new Error("The grace period is over; the vault can no longer be revived");
     }
     if (!(newDeadline > now)) {
@@ -658,7 +682,7 @@ export class VaultContract {
         this.signerPart(datum.owner, "The owner"),
         this.spendPart(utxo, { kind: "checkIn", newDeadline }),
         this.continuation(utxo, updated, lovelaceOf(utxo)),
-        validity({ invalidBefore: slot }),
+        validity(this.beforeEnd(end)),
       ],
       { payer: this.wallet },
     );
@@ -789,8 +813,8 @@ export class VaultContract {
     const payer = await this.builder.readPayer(this.wallet);
     const payoutAddress = options.payoutAddress ?? payer.changeAddress;
     assertAddressMatches(payoutAddress, datum.owner, "The payout address");
-    const slot = this.enclosingSlot();
-    if (this.slotTime(slot) > datum.deadline + datum.grace) {
+    const end = datum.deadline + datum.grace;
+    if (this.slotTime(this.enclosingSlot()) > end) {
       throw new Error("The grace period is over; the vault belongs to the heirs");
     }
     return this.builder.build(
@@ -798,7 +822,7 @@ export class VaultContract {
         this.signerPart(datum.owner, "The owner"),
         this.spendPart(utxo, { kind: "close" }),
         this.payout(payoutAddress, lovelaceOf(utxo)),
-        validity({ invalidBefore: slot }),
+        validity(this.beforeEnd(end)),
       ],
       { payer: this.wallet },
     );

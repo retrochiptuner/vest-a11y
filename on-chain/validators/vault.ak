@@ -12,7 +12,10 @@
 
 use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash}
-use aiken/interval.{Finite, between, is_entirely_after}
+use aiken/interval.{
+  Finite, Interval, IntervalBound, PositiveInfinity, between, is_entirely_after,
+  is_entirely_before,
+}
 use cardano/address.{Address, Credential, VerificationKey, from_script}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{
@@ -94,8 +97,12 @@ validator vault(settings_policy: PolicyId, settings_token_name: AssetName) {
 fn check_in(datum: VaultDatum, new_deadline: Int, own: Output, tx: Transaction) -> Bool {
   expect authorized(datum.owner, tx)
   let now = lower_bound(tx)
-  // A vault can only be revived inside its grace window.
-  expect now <= datum.deadline + datum.grace
+  let end = datum.deadline + datum.grace
+  // A vault can only be revived inside its grace window. The whole validity
+  // range must end before it does: an unbounded upper limit could otherwise
+  // let a check-in built now land after the heirs' rights begin.
+  expect now <= end
+  expect ends_by(tx, end)
   expect new_deadline > now
   expect new_deadline <= now + datum.max_heartbeat
   let updated = VaultDatum { ..datum, deadline: new_deadline }
@@ -164,8 +171,10 @@ fn claim(
 
 fn close(datum: VaultDatum, tx: Transaction) -> Bool {
   expect authorized(datum.owner, tx)
-  // Once the grace period is over, the heirs' rights win.
-  expect !is_entirely_after(tx.validity_range, datum.deadline + datum.grace)
+  // Once the grace period is over, the heirs' rights win. Both bounds matter:
+  // a close built while the vault is alive but allowed to land after the grace
+  // period would steal the heirs' claim.
+  expect ends_by(tx, datum.deadline + datum.grace)
   True
 }
 
@@ -179,6 +188,14 @@ fn authorized(credential: Credential, tx: Transaction) -> Bool {
 fn lower_bound(tx: Transaction) -> Int {
   expect Finite(now) = tx.validity_range.lower_bound.bound_type
   now
+}
+
+/// Is the whole validity range at or before `point`? The ledger gives the
+/// upper bound as an exclusive limit, so `point + 1` makes it inclusive. An
+/// unbounded upper limit fails, which is the point: the transaction can never
+/// land after `point`.
+fn ends_by(tx: Transaction, point: Int) -> Bool {
+  is_entirely_before(tx.validity_range, point + 1)
 }
 
 /// Lovelace that must stay locked for the heirs.
@@ -383,6 +400,61 @@ test fail_check_in_after_grace() fail {
       1_210_000,
     )
   run(CheckIn { new_deadline }, datum, tx)
+}
+
+test fail_check_in_range_crosses_grace() fail {
+  let datum = base_datum()
+  let own = vault_input(datum, 20_000_000)
+  let new_deadline = 1_060_000
+  let tx =
+    test_tx(
+      own,
+      [
+        vout(
+          vault_address(),
+          20_000_000,
+          InlineDatum(VaultDatum { ..datum, deadline: new_deadline }),
+        ),
+      ],
+      [owner_hash],
+      1_050_000,
+      1_150_000,
+    )
+  run(CheckIn { new_deadline }, datum, tx)
+}
+
+test fail_check_in_unbounded_upper() fail {
+  let datum = base_datum()
+  let own = vault_input(datum, 20_000_000)
+  let new_deadline = 1_060_000
+  let tx =
+    test_tx(
+      own,
+      [
+        vout(
+          vault_address(),
+          20_000_000,
+          InlineDatum(VaultDatum { ..datum, deadline: new_deadline }),
+        ),
+      ],
+      [owner_hash],
+      1_050_000,
+      1_060_000,
+    )
+  let unbounded = Transaction {
+    ..tx,
+    validity_range: Interval {
+      lower_bound: IntervalBound {
+        bound_type: Finite(1_050_000),
+        is_inclusive: True,
+      },
+      upper_bound: IntervalBound {
+        bound_type: PositiveInfinity,
+        is_inclusive: True,
+      },
+    },
+  }
+  run(CheckIn { new_deadline }, datum, unbounded)
 }
 
 test fail_check_in_too_far() fail {
@@ -705,6 +777,47 @@ test fail_close_after_grace() fail {
       1_210_000,
     )
   run(Close, datum, tx)
+}
+
+test fail_close_range_crosses_grace() fail {
+  let datum = base_datum()
+  let own = vault_input(datum, 20_000_000)
+  let tx =
+    test_tx(
+      own,
+      [vout(key_address(owner_credential()), 20_000_000, NoDatum)],
+      [owner_hash],
+      1_050_000,
+      1_150_000,
+    )
+  run(Close, datum, tx)
+}
+
+test fail_close_unbounded_upper() fail {
+  let datum = base_datum()
+  let own = vault_input(datum, 20_000_000)
+  let tx =
+    test_tx(
+      own,
+      [vout(key_address(owner_credential()), 20_000_000, NoDatum)],
+      [owner_hash],
+      1_050_000,
+      1_060_000,
+    )
+  let unbounded = Transaction {
+    ..tx,
+    validity_range: Interval {
+      lower_bound: IntervalBound {
+        bound_type: Finite(1_050_000),
+        is_inclusive: True,
+      },
+      upper_bound: IntervalBound {
+        bound_type: PositiveInfinity,
+        is_inclusive: True,
+      },
+    },
+  }
+  run(Close, datum, unbounded)
 }
 
 test fail_malformed_datum() fail {
