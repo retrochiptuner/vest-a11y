@@ -56,7 +56,16 @@ const MINUTE = 60_000;
 /** Sign a built transaction with its payer and submit it. Returns the tx hash. */
 async function signAndSubmit(built: BuiltTx): Promise<string> {
   await built.sign();
-  await built.submit();
+  try {
+    await built.submit();
+  } catch (err) {
+    // A refusal from the node explains itself on `cause`; without it a CI
+    // failure only says "the ledger refused the transaction".
+    const { cause } = err as { cause?: unknown };
+    console.log("[e2e] submit refused:", err);
+    if (cause !== undefined) console.log("[e2e] submit cause:", cause);
+    throw err;
+  }
   return built.txHash;
 }
 
@@ -131,6 +140,17 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     const heirAddress = await heir.getChangeAddress();
     const heirKey = resolvePaymentKeyHash(heirAddress);
 
+    /**
+     * Submit and wait until the payer's address index lists the change. A
+     * transaction built before the wallet sees the previous change selects
+     * inputs that are already spent, and the node refuses it.
+     */
+    const submit = async (built: BuiltTx, address = ownerAddress): Promise<string> => {
+      const hash = await signAndSubmit(built);
+      await waitForTx(provider, hash, address);
+      return hash;
+    };
+
     const network = await resolveNetwork(
       {
         network: "preview",
@@ -144,7 +164,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
 
     // Launch the Settings instance, unpaused.
     const launch = await launchSettings({ ...settingsInput, applyDelay: 0 });
-    await waitForTx(provider, await signAndSubmit(launch.built));
+    await submit(launch.built);
     const settings = new ProtocolSettings({ ...settingsInput, deployment: launch.deployment });
     expect(await settings.read()).toEqual({ paused: false, pending: null });
     console.log("[e2e] Settings launched");
@@ -166,9 +186,9 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     const setPaused = async (paused: boolean) => {
       console.log(`[e2e] proposing paused=${paused}`);
       const proposal = await settings.proposePaused(paused);
-      await waitForTx(provider, await signAndSubmit(proposal.built));
+      await submit(proposal.built);
       await waitUntil(provider, proposal.applyAfter);
-      await waitForTx(provider, await signAndSubmit(await settings.apply()));
+      await submit(await settings.apply());
       expect(await settings.read()).toEqual({ paused, pending: null });
       console.log(`[e2e] paused=${paused}`);
     };
@@ -187,7 +207,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
       maxHeartbeat: 60 * MINUTE,
       lovelace: 12_000_000n,
     });
-    await waitForTx(provider, await signAndSubmit(create));
+    await submit(create);
     let ref = create.txHash;
     let utxo = await ownerContract.getVaultUtxo(ref);
     expect(utxo, "the create tx should produce a vault UTxO").toBeDefined();
@@ -203,21 +223,21 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     // --- Owner keeps it alive ----------------------------------------------
     const newDeadline = now0 + 11 * MINUTE;
     const checkIn = await ownerContract.checkIn(utxo!, newDeadline);
-    await waitForTx(provider, await signAndSubmit(checkIn));
+    await submit(checkIn);
     ref = checkIn.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);
     expect((await ownerContract.readVault(utxo!))?.deadline).toBe(newDeadline);
     console.log("[e2e] checked in");
 
     const topUp = await ownerContract.topUp(utxo!, 2_000_000n);
-    await waitForTx(provider, await signAndSubmit(topUp));
+    await submit(topUp);
     ref = topUp.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);
     expect(await balance(provider, ownerContract.address)).toBe(14_000_000n);
 
     // Surplus is what remains above the heir's 6 ADA.
     const withdraw = await ownerContract.ownerWithdraw(utxo!, 1_000_000n);
-    await waitForTx(provider, await signAndSubmit(withdraw));
+    await submit(withdraw);
     ref = withdraw.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);
     expect(await balance(provider, ownerContract.address)).toBe(13_000_000n);
@@ -245,7 +265,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     // --- Close: the owner takes the vault back before the grace ends -------
     const ownerBefore = await balance(provider, ownerAddress);
     const close = await ownerContract.close(utxo!);
-    await waitForTx(provider, await signAndSubmit(close));
+    await submit(close);
     expect(await balance(provider, ownerContract.address)).toBe(0n);
     // The vault's 13 ADA go back to the owner (who pays the fee).
     expect(await balance(provider, ownerAddress)).toBeGreaterThan(ownerBefore);
@@ -261,7 +281,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
       maxHeartbeat: 60 * MINUTE,
       lovelace: 8_000_000n,
     });
-    await waitForTx(provider, await signAndSubmit(second));
+    await submit(second);
     let claimable = await ownerContract.getVaultUtxo(second.txHash);
     const secondDatum = (await ownerContract.readVault(claimable!))!;
     await waitUntil(
@@ -278,7 +298,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
       heirAddress,
       await chainTime(provider),
     );
-    await waitForTx(provider, await signAndSubmit(claim));
+    await submit(claim, heirAddress);
     claimable = await ownerContract.getVaultUtxo(claim.txHash);
     const heirAfter = await balance(provider, heirAddress);
     expect(heirAfter - heirBefore).toBeGreaterThan(5_000_000n);
