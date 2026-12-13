@@ -572,16 +572,23 @@ export class VaultContract {
    * the grace period). The lower bound sits a minute in the past because the
    * provider's node can lag the wall clock; the upper bound is capped inside
    * the window, so the whole range — not just its start — is before `end`.
+   *
+   * Both bounds come from the chain's clock, not the host's: a devnet can run
+   * minutes ahead of it. The upper bound is also kept only a few minutes out:
+   * a node refuses a range that reaches past its era forecast horizon, which
+   * on a freshly started devnet is only minutes away, and three minutes are
+   * plenty for a block.
    */
-  private beforeEnd(end: number): {
+  private async beforeEnd(end: number): Promise<{
     invalidBefore: number;
     invalidHereafter: number;
-  } {
-    const slot = this.enclosingSlot();
+  }> {
+    const now = await chainTime(this.provider);
+    const slot = this.enclosingSlot(now);
     const invalidBefore = Math.max(0, slot - 60);
     const invalidHereafter = Math.min(
-      slot + 3_600,
-      unixTimeToEnclosingSlot(end, this.slotConfig),
+      this.enclosingSlot(now + 180_000),
+      this.enclosingSlot(end),
     );
     if (invalidHereafter <= invalidBefore) {
       throw new Error(
@@ -676,7 +683,7 @@ export class VaultContract {
   checkIn = async (utxo: UTxO, newDeadline: number): Promise<BuiltTx> => {
     const datum = decodeVaultDatum(utxo);
     const end = datum.deadline + datum.grace;
-    const bounds = this.beforeEnd(end);
+    const bounds = await this.beforeEnd(end);
     // The validator reads `now` from the declared lower bound, not the
     // inclusion time; use the same instant for the heartbeat checks.
     const now = this.slotTime(bounds.invalidBefore);
@@ -839,7 +846,7 @@ export class VaultContract {
         this.signerPart(datum.owner, "The owner"),
         this.spendPart(utxo, { kind: "close" }),
         this.payout(payoutAddress, lovelaceOf(utxo)),
-        validity(this.beforeEnd(end)),
+        validity(await this.beforeEnd(end)),
       ],
       { payer: this.wallet },
     );
