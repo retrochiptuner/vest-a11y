@@ -199,12 +199,18 @@ export type VaultProvider = IFetcher & ISubmitter;
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
  * from it never start ahead of the slot the node checks them against, as the
  * local clock can while the next block is pending.
+ *
+ * Providers disagree on the unit (Koios reports seconds, Yaci milliseconds),
+ * and a timestamp scaled wrong by 1000 lands in the far future, so pick the
+ * unit by magnitude.
  */
 export async function chainTime(fetcher: IFetcher): Promise<number> {
   const block = fetcher.fetchLatestBlock
     ? await fetcher.fetchLatestBlock()
     : await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
+  const time = Number(block.time);
+  if (!Number.isFinite(time)) throw new Error("The provider returned no block time");
+  return time > 1e12 ? time : time * 1000;
 }
 
 /** The UTxO holding the settings NFT, or undefined if it isn't on chain. */
