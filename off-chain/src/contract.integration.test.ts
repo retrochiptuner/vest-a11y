@@ -51,6 +51,7 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const MINUTE = 60_000;
 
 /** Sign a built transaction with its payer and submit it. Returns the tx hash. */
 async function signAndSubmit(built: BuiltTx): Promise<string> {
@@ -172,19 +173,18 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
       console.log(`[e2e] paused=${paused}`);
     };
 
-    // --- Create: 12 ADA, 6 for the heir ------------------------------------
-    // The deadline is two minutes out and the grace period a further minute,
-    // so the check-in below has a wide window even on a slow CI runner. The
-    // check-in then moves the deadline to the very end of that window, which
-    // keeps the claim test quick without weakening the boundary. The heartbeat
-    // is generous because the devnet clock can run ahead of the host clock.
-    const createdAt = await chainTime(provider);
+    // --- Vault A: the owner's full lifecycle -------------------------------
+    // The deadline is ten minutes out, so the check-in, top-up, surplus and
+    // pause checks never race it, even if the devnet clock runs ahead of the
+    // host. The claim boundary is exercised on a second, short-lived vault, so
+    // the test never has to sleep for minutes.
+    const now0 = await chainTime(provider);
     const create = await ownerContract.createVault({
       heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 6_000_000n }],
-      deadline: createdAt + 120_000,
-      grace: 60_000,
-      release: 8_000,
-      maxHeartbeat: 3_600_000,
+      deadline: now0 + 10 * MINUTE,
+      grace: 5 * MINUTE,
+      release: 60 * MINUTE,
+      maxHeartbeat: 60 * MINUTE,
       lovelace: 12_000_000n,
     });
     await waitForTx(provider, await signAndSubmit(create));
@@ -192,20 +192,21 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     let utxo = await ownerContract.getVaultUtxo(ref);
     expect(utxo, "the create tx should produce a vault UTxO").toBeDefined();
     expect(await ownerContract.readVault(utxo!)).toMatchObject({
-      deadline: createdAt + 120_000,
-      grace: 60_000,
-      release: 8_000,
+      deadline: now0 + 10 * MINUTE,
+      grace: 5 * MINUTE,
+      release: 60 * MINUTE,
       withdrawn: [0n],
     });
     expect(await balance(provider, ownerContract.address)).toBe(12_000_000n);
     console.log("[e2e] vault created");
 
     // --- Owner keeps it alive ----------------------------------------------
-    const checkIn = await ownerContract.checkIn(utxo!, createdAt + 125_000);
+    const newDeadline = now0 + 11 * MINUTE;
+    const checkIn = await ownerContract.checkIn(utxo!, newDeadline);
     await waitForTx(provider, await signAndSubmit(checkIn));
     ref = checkIn.txHash;
     utxo = await ownerContract.getVaultUtxo(ref);
-    expect((await ownerContract.readVault(utxo!))?.deadline).toBe(createdAt + 125_000);
+    expect((await ownerContract.readVault(utxo!))?.deadline).toBe(newDeadline);
     console.log("[e2e] checked in");
 
     const topUp = await ownerContract.topUp(utxo!, 2_000_000n);
@@ -241,44 +242,53 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
     ).rejects.toThrow(/Vesting starts/);
     console.log("[e2e] early claim refused");
 
-    await waitUntil(provider, start + datum.release + 2_000);
+    // --- Close: the owner takes the vault back before the grace ends -------
+    const ownerBefore = await balance(provider, ownerAddress);
+    const close = await ownerContract.close(utxo!);
+    await waitForTx(provider, await signAndSubmit(close));
+    expect(await balance(provider, ownerContract.address)).toBe(0n);
+    // The vault's 13 ADA go back to the owner (who pays the fee).
+    expect(await balance(provider, ownerAddress)).toBeGreaterThan(ownerBefore);
+    console.log("[e2e] vault closed");
+
+    // --- Claim: a second vault whose grace has already ended ---------------
+    const now1 = await chainTime(provider);
+    const second = await ownerContract.createVault({
+      heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 6_000_000n }],
+      deadline: now1 + 15_000,
+      grace: 0,
+      release: 1,
+      maxHeartbeat: 60 * MINUTE,
+      lovelace: 8_000_000n,
+    });
+    await waitForTx(provider, await signAndSubmit(second));
+    let claimable = await ownerContract.getVaultUtxo(second.txHash);
+    const secondDatum = (await ownerContract.readVault(claimable!))!;
+    await waitUntil(
+      provider,
+      secondDatum.deadline + secondDatum.grace + secondDatum.release + 2_000,
+    );
     console.log("[e2e] vesting complete");
+
     const heirBefore = await balance(provider, heirAddress);
     // Use the chain's time, the same clock the validator sees.
     const claim = await heirContract.claim(
-      utxo!,
+      claimable!,
       0,
       heirAddress,
       await chainTime(provider),
     );
     await waitForTx(provider, await signAndSubmit(claim));
-    ref = claim.txHash;
-    utxo = await ownerContract.getVaultUtxo(ref);
+    claimable = await ownerContract.getVaultUtxo(claim.txHash);
     const heirAfter = await balance(provider, heirAddress);
     expect(heirAfter - heirBefore).toBeGreaterThan(5_000_000n);
-    expect((await ownerContract.readVault(utxo!))?.withdrawn).toEqual([6_000_000n]);
-    // 13 ADA - 6 ADA paid out.
-    expect(await balance(provider, ownerContract.address)).toBe(7_000_000n);
+    expect((await ownerContract.readVault(claimable!))?.withdrawn).toEqual([6_000_000n]);
+    // 8 ADA - 6 ADA paid out.
+    expect(await balance(provider, ownerContract.address)).toBe(2_000_000n);
     console.log("[e2e] heir claimed");
 
     // Once the grace period is over, the owner cannot close it any more.
-    await expect(ownerContract.close(utxo!)).rejects.toThrow(/belongs to the heirs/);
+    await expect(ownerContract.close(claimable!)).rejects.toThrow(/belongs to the heirs/);
     console.log("[e2e] late close refused");
-
-    // --- A second vault can be closed inside its grace period -------------
-    const second = await ownerContract.createVault({
-      heirs: [{ credential: { kind: "key", hash: heirKey }, amount: 3_000_000n }],
-      deadline: (await chainTime(provider)) + 120_000,
-      grace: 60_000,
-      release: 60_000,
-      maxHeartbeat: 3_600_000,
-      lovelace: 5_000_000n,
-    });
-    await waitForTx(provider, await signAndSubmit(second));
-    const secondUtxo = await ownerContract.getVaultUtxo(second.txHash);
-    const close = await ownerContract.close(secondUtxo!);
-    await waitForTx(provider, await signAndSubmit(close));
-    expect(await ownerContract.getVaultUtxo(second.txHash)).toBeDefined();
-    console.log("[e2e] second vault closed in grace");
   }, 900_000);
 });

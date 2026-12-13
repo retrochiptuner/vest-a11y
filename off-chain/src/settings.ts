@@ -3,7 +3,6 @@ import {
   type Data,
   deserializeAddress,
   deserializeDatum,
-  type IFetcher,
   mConStr0,
   mConStr1,
   networkConfig,
@@ -26,7 +25,14 @@ import {
   settingsTypedScript,
 } from "@contracts-library/meshjs";
 
-import { findSettingsUtxo, type VaultProvider, type SettingsRef } from "./contract.js";
+import {
+  chainTime,
+  findSettingsUtxo,
+  type VaultProvider,
+  type SettingsRef,
+} from "./contract.js";
+
+export { chainTime } from "./contract.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
 // validator that the on-chain code reads through contracts-library-aiken
@@ -51,18 +57,6 @@ import { findSettingsUtxo, type VaultProvider, type SettingsRef } from "./contra
  * A production instance would use minutes here (and a multisig holder).
  */
 export const PROPOSE_TTL_MS = 45_000;
-
-/**
- * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
- * from it never start ahead of the slot the node checks them against, as the
- * local clock can while the next block is pending.
- */
-export async function chainTime(fetcher: IFetcher): Promise<number> {
-  const block = fetcher.fetchLatestBlock
-    ? await fetcher.fetchLatestBlock()
-    : await fetcher.get("blocks/latest");
-  return Number(block.time) * 1000;
-}
 
 /**
  * Everything needed to re-derive a Settings instance: its one-shot seed UTxO,

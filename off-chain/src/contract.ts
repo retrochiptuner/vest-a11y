@@ -195,6 +195,18 @@ export function getBundledValidator(): string {
  */
 export type VaultProvider = IFetcher & ISubmitter;
 
+/**
+ * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
+ * from it never start ahead of the slot the node checks them against, as the
+ * local clock can while the next block is pending.
+ */
+export async function chainTime(fetcher: IFetcher): Promise<number> {
+  const block = fetcher.fetchLatestBlock
+    ? await fetcher.fetchLatestBlock()
+    : await fetcher.get("blocks/latest");
+  return Number(block.time) * 1000;
+}
+
 /** The UTxO holding the settings NFT, or undefined if it isn't on chain. */
 export async function findSettingsUtxo(
   fetcher: IFetcher,
@@ -817,7 +829,9 @@ export class VaultContract {
     const payoutAddress = options.payoutAddress ?? payer.changeAddress;
     assertAddressMatches(payoutAddress, datum.owner, "The payout address");
     const end = datum.deadline + datum.grace;
-    if (this.slotTime(this.enclosingSlot()) > end) {
+    // Compare against the chain's time, not the host's: a clock-skewed client
+    // should give the same answer the node and the validator will.
+    if ((await chainTime(this.provider)) > end) {
       throw new Error("The grace period is over; the vault belongs to the heirs");
     }
     return this.builder.build(

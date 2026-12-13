@@ -135,7 +135,7 @@ entitlement, and rounding can only under-pay by at most one lovelace per claim.
 |---|---|
 | Owner dies and heirs cannot find the vault | Frontend stores vault references in `localStorage` and prints a shareable "inheritance card" (address, policy, tx hash). Off-chain only. |
 | Malicious heir claims other heirs' shares | `Claim` only ever pays the signing heir's own `payout` and the continuation keeps the others' entitlements intact. |
-| Owner drains heirs' funds | `protected` is enforced on every spend; `Close` is only allowed inside the grace window. |
+| Owner drains heirs' funds | `protected` is enforced on every spend; `Close` is refused once the grace window ends. |
 | Owner is hospitalized but alive | `grace` window (recommended 30 days) lets the owner revive with a single check-in. |
 | Owner forgets to check in | Off-chain reminder: the frontend shows days left and can export a calendar reminder; real notifications are roadmap. |
 | Duplicate/rogue UTxOs at the script address | No vault NFT in v1: a vault is identified by its datum. Anyone can create their own vault UTxO; a rogue datum can only trap the creator's own funds. Roadmap: one-shot NFT per vault (mint policy parameterised by a seed UTxO). |

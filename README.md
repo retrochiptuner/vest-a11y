@@ -32,11 +32,11 @@ Five actions are possible:
 | Action | Who | Rule |
 | --- | --- | --- |
 | `Create` | owner | Locks at least the sum promised to the heirs. |
-| `CheckIn` | owner | Moves the deadline forward by at most `maxHeartbeat`. Value must stay identical. |
+| `CheckIn` | owner | Moves the deadline forward by at most `maxHeartbeat`; the whole validity range must end before `deadline + grace`. Value must stay identical. |
 | `TopUp` | anyone | Adds lovelace; non-ADA assets must stay unchanged. |
 | `OwnerWithdraw` | owner | Withdraws only the surplus above the heirs' protected total. Fails while the protocol is paused. |
 | `Claim` | heir | Pays the newly vested slice of that heir's share. The validity range must start entirely after `deadline + grace`; fails while paused. |
-| `Close` | owner | Only inside the grace period. Returns everything and ends the vault. |
+| `Close` | owner | Only before the grace period ends, and the whole validity range must end by then. Returns everything and ends the vault. |
 
 Vesting is linear and floor-rounded, so an heir can claim repeatedly as time
 passes, and the sum of all claims can never exceed the amount written in the
