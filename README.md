@@ -9,7 +9,7 @@ users first: it is usable with NVDA, the keyboard alone, and no mouse.
 Built for the **Cardano DevX Hackathon 2026** (Preprod deployment).
 
 - Repository: https://github.com/retrochiptuner/vest-a11y
-- Team: **VestA11y** — Fernando (GitHub [@retrochiptuner](https://github.com/retrochiptuner)), solo developer
+- Team: **VestA11y** — Fermín (GitHub [@retrochiptuner](https://github.com/retrochiptuner)), solo developer
 - Network: **Preprod** (test ADA only, no real value)
 - Specification: [`spec/vault.md`](spec/vault.md)
 
