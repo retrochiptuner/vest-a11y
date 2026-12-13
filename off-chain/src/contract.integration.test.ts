@@ -176,7 +176,7 @@ async function fundedWallet(provider: YaciProvider, topUps: string[]): Promise<M
       deadline: createdAt + 60_000,
       grace: 5_000,
       release: 8_000,
-      maxHeartbeat: 120_000,
+      maxHeartbeat: 600_000,
       lovelace: 12_000_000n,
     });
     await waitForTx(provider, await signAndSubmit(create));

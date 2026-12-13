@@ -664,7 +664,10 @@ export class VaultContract {
   checkIn = async (utxo: UTxO, newDeadline: number): Promise<BuiltTx> => {
     const datum = decodeVaultDatum(utxo);
     const end = datum.deadline + datum.grace;
-    const now = this.slotTime(this.enclosingSlot());
+    const bounds = this.beforeEnd(end);
+    // The validator reads `now` from the declared lower bound, not the
+    // inclusion time; use the same instant for the heartbeat checks.
+    const now = this.slotTime(bounds.invalidBefore);
     if (now > end) {
       throw new Error("The grace period is over; the vault can no longer be revived");
     }
@@ -682,7 +685,7 @@ export class VaultContract {
         this.signerPart(datum.owner, "The owner"),
         this.spendPart(utxo, { kind: "checkIn", newDeadline }),
         this.continuation(utxo, updated, lovelaceOf(utxo)),
-        validity(this.beforeEnd(end)),
+        validity(bounds),
       ],
       { payer: this.wallet },
     );
