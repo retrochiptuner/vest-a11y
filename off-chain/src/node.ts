@@ -321,17 +321,23 @@ export async function waitForTx(
 /**
  * Wait until the chain (its latest block) reaches `time` (POSIX ms), so a
  * validity range starting there is accepted.
+ *
+ * Poll the chain instead of sleeping until `time` on the host clock: a devnet
+ * (or a node with a fast clock) can be ahead of the host by minutes, and a
+ * wall-clock sleep would then wait far longer than the chain needs.
  */
 export async function waitUntil(
   provider: ChainProvider,
   time: number,
-  timeoutMs = 600_000,
+  timeoutMs = 300_000,
 ): Promise<void> {
-  const ms = time - Date.now();
-  if (ms > 0) await wait(ms);
   const deadline = Date.now() + timeoutMs;
   while ((await chainTime(provider)) < time) {
-    if (Date.now() > deadline) throw new Error("the chain did not advance in time");
+    if (Date.now() > deadline) {
+      throw new Error(
+        `the chain did not reach ${new Date(time).toISOString()} in time`,
+      );
+    }
     await wait(2000);
   }
 }
